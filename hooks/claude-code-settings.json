@@ -1,0 +1,67 @@
+{
+  "_readme": "agent-semaphore hooks for Claude Code. Merge the 'hooks' block into ~/.claude/settings.json, replace YOUR_LIGHT_IP with your device's IP (or semaphore.local if mDNS works on your network), restart Claude Code, verify with /hooks. The PreToolUse hook includes an early-yellow heuristic: Claude Code emits the Notification event ~6s after a permission dialog appears (measured 6048-6053ms on v2.1.198), so a detached 2s timer turns the light yellow early if a tool call hasn't completed - meaning it's probably blocked on your approval. Trade-off: tools legitimately running >2s show a false yellow until they finish. Tune by changing 'sleep 2'. Log lines go to /tmp/semaphore_hooks.log for debugging; delete the echo parts if you want minimal hooks.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s --max-time 2 'http://YOUR_LIGHT_IP/set?agent=claude&state=working' >/dev/null 2>&1 & echo \"$(date '+%Y-%m-%dT%H:%M:%S')$(printf '.%03d' $(($(date '+%N')/1000000))) UserPromptSubmit working\" >> /tmp/semaphore_hooks.log &"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo $(date +%s)000 > /tmp/semaphore_pre & nohup sh -c 'sleep 2; if [ ! -f /tmp/semaphore_post ] || [ /tmp/semaphore_pre -nt /tmp/semaphore_post ]; then curl -s --max-time 2 \"http://YOUR_LIGHT_IP/set?agent=claude&state=waiting\" >/dev/null 2>&1; fi' >/dev/null 2>&1 & curl -s --max-time 2 'http://YOUR_LIGHT_IP/set?agent=claude&state=working' >/dev/null 2>&1 & echo \"$(date '+%Y-%m-%dT%H:%M:%S')$(printf '.%03d' $(($(date '+%N')/1000000))) PreToolUse working\" >> /tmp/semaphore_hooks.log &"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "touch /tmp/semaphore_post & curl -s --max-time 2 'http://YOUR_LIGHT_IP/set?agent=claude&state=working' >/dev/null 2>&1 & echo \"$(date '+%Y-%m-%dT%H:%M:%S')$(printf '.%03d' $(($(date '+%N')/1000000))) PostToolUse working\" >> /tmp/semaphore_hooks.log &"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s --max-time 2 'http://YOUR_LIGHT_IP/set?agent=claude&state=waiting' >/dev/null 2>&1 & echo \"$(date '+%Y-%m-%dT%H:%M:%S')$(printf '.%03d' $(($(date '+%N')/1000000))) Notification waiting\" >> /tmp/semaphore_hooks.log &"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s --max-time 2 'http://YOUR_LIGHT_IP/set?agent=claude&state=idle' >/dev/null 2>&1 & echo \"$(date '+%Y-%m-%dT%H:%M:%S')$(printf '.%03d' $(($(date '+%N')/1000000))) Stop idle\" >> /tmp/semaphore_hooks.log &"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "rm -f /tmp/semaphore_pre /tmp/semaphore_post & curl -s --max-time 2 'http://YOUR_LIGHT_IP/set?agent=claude&state=gone' >/dev/null 2>&1 & echo \"$(date '+%Y-%m-%dT%H:%M:%S')$(printf '.%03d' $(($(date '+%N')/1000000))) SessionEnd gone\" >> /tmp/semaphore_hooks.log &"
+          }
+        ]
+      }
+    ]
+  }
+}
